@@ -17,10 +17,20 @@ def simctl(*arguments, timeout=60, capture=False):
     subprocess.run(command, check=True, timeout=timeout)
 
 
-def prepare(state_path, device, version, environment_path):
+def prepare(state_path, device, major, environment_path):
+    device_type = f"com.apple.CoreSimulator.SimDeviceType.{device}"
+    runtimes = json.loads(simctl("list", "runtimes", "--json", capture=True))["runtimes"]
+    available = [
+        runtime for runtime in runtimes if runtime["isAvailable"]
+        and runtime["identifier"].startswith(f"com.apple.CoreSimulator.SimRuntime.iOS-{major}-")
+        and any(item["identifier"] == device_type for item in runtime["supportedDeviceTypes"])
+    ]
+    if not available:
+        raise ValueError(f"No available iOS {major}.x Simulator runtime supports {device_type}")
+    runtime = max(available, key=lambda item: tuple(map(int, item["version"].split("."))))
     udid = simctl(
-        "create", "CI test simulator", f"com.apple.CoreSimulator.SimDeviceType.{device}",
-        f"com.apple.CoreSimulator.SimRuntime.iOS-{version.replace('.', '-')}", capture=True,
+        "create", "CI test simulator", device_type,
+        runtime["identifier"], capture=True,
     ).strip()
     # Save ownership before boot so failed builds and cancellation can still clean up.
     state_path.write_text(json.dumps({"udid": udid}) + "\n")
@@ -47,7 +57,7 @@ def main():
     operation = parser.parse_args().operation
     state_path = Path(os.environ["RUNNER_TEMP"]) / "ci-simulator.json"
     if operation == "prepare":
-        prepare(state_path, os.environ["DEVICE_TYPE"], os.environ["IOS_VERSION"], Path(os.environ["GITHUB_ENV"]))
+        prepare(state_path, os.environ["DEVICE_TYPE"], os.environ["IOS_MAJOR"], Path(os.environ["GITHUB_ENV"]))
     elif operation == "wait":
         wait(state_path)
     else:
