@@ -16,13 +16,19 @@ class SimulatorTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.state = Path(self.temporary.name) / "state.json"
         self.environment = Path(self.temporary.name) / "environment"
+        self.inventory = json.dumps({"runtimes": [
+            {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-18-10-1", "version": "18.10.1", "isAvailable": True},
+            {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-18-9", "version": "18.9", "isAvailable": True},
+            {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-18-11", "version": "18.11", "isAvailable": False},
+            {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-3", "version": "27.3", "isAvailable": True},
+        ]})
 
     def test_preparation_starts_boot_without_waiting_and_uses_a_new_owned_device(self):
-        with patch.object(simulator, "simctl", side_effect=["owned\n", ""]) as command:
-            simulator.prepare(self.state, "iPhone-16", "18.6", self.environment)
-        self.assertEqual(command.call_args_list[0].args, (
+        with patch.object(simulator, "simctl", side_effect=[self.inventory, "owned\n", ""]) as command:
+            simulator.prepare(self.state, "iPhone-16", "18", self.environment)
+        self.assertEqual(command.call_args_list[1].args, (
             "create", "CI test simulator", "com.apple.CoreSimulator.SimDeviceType.iPhone-16",
-            "com.apple.CoreSimulator.SimRuntime.iOS-18-6",
+            "com.apple.CoreSimulator.SimRuntime.iOS-18-10-1",
         ))
         self.assertEqual(command.call_args_list[-1].args, ("boot", "owned"))
         self.assertEqual(json.loads(self.state.read_text()), {"udid": "owned"})
@@ -35,9 +41,9 @@ class SimulatorTests(unittest.TestCase):
         self.assertFalse(self.state.exists())
 
     def test_boot_failure_keeps_the_owned_identifier_for_cleanup(self):
-        with patch.object(simulator, "simctl", side_effect=["owned", subprocess.CalledProcessError(1, "boot")]):
+        with patch.object(simulator, "simctl", side_effect=[self.inventory, "owned", subprocess.CalledProcessError(1, "boot")]):
             with self.assertRaises(subprocess.CalledProcessError):
-                simulator.prepare(self.state, "iPhone-16", "18.6", self.environment)
+                simulator.prepare(self.state, "iPhone-16", "18", self.environment)
         with patch.object(simulator, "simctl") as command:
             simulator.cleanup(self.state)
         command.assert_called_once_with("delete", "owned")
