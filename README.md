@@ -20,6 +20,8 @@ proposed accessory height then determines the side length without a fixed value.
 - iPhone only
 - Swift 6.2
 
+In Xcode, add [FloatingAccessoryKit](https://github.com/lynns-lab/FloatingAccessoryKit) as a Swift package dependency and link the `FloatingAccessoryKit` product to your app target.
+
 ## Usage
 
 ```swift
