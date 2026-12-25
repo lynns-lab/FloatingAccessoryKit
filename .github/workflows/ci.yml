@@ -62,7 +62,8 @@ jobs:
             -derivedDataPath "${RUNNER_TEMP}/CI-DerivedData" \
             -enableCodeCoverage NO \
             -parallel-testing-enabled NO \
-            -maximum-concurrent-test-simulator-destinations 1
+            -maximum-concurrent-test-simulator-destinations 1 \
+            ARCHS=arm64
 
       - name: Wait for the test Simulator
         run: python3 .github/scripts/simulator.py wait
@@ -85,7 +86,7 @@ jobs:
           xcodebuild build \
             -scheme FloatingAccessoryKitPublicAPIClient \
             -destination "${DESTINATION}" \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO ARCHS=arm64
 
       - name: Build sample app
         run: |
@@ -93,7 +94,7 @@ jobs:
             -project Tools/Sample/Sample.xcodeproj \
             -scheme Sample \
             -destination "${DESTINATION}" \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO ARCHS=arm64
 
       - name: Clean up the test Simulator
         if: always()
