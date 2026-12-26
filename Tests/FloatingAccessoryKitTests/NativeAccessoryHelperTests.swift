@@ -31,7 +31,7 @@ struct NativeAccessoryHelperTests {
         observation.invalidate()
     }
 
-    @Test func environmentObservationTracksAccessoryTraitChanges() async {
+    @Test func environmentObservationTracksAccessoryTraitChanges() async throws {
         guard #available(iOS 26.0, *) else {
             return
         }
@@ -51,20 +51,35 @@ struct NativeAccessoryHelperTests {
         container.addSubview(contentHostView)
         rootViewController.view.layoutIfNeeded()
 
+        let changes = AsyncStream<Void>.makeStream()
         let counter = NativeEnvironmentObservationCounter()
         let observation = NativeAccessoryEnvironmentObservation(
             container: container,
             contentHostView: contentHostView
         ) {
             counter.value += 1
+            changes.continuation.yield()
         }
 
+        let deadline = Task {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            changes.continuation.finish()
+        }
+        defer {
+            deadline.cancel()
+            changes.continuation.finish()
+            observation.invalidate()
+            window.isHidden = true
+        }
         container.traitOverrides.tabAccessoryEnvironment = .regular
-        await Task.yield()
-
+        var delivered = false
+        for await _ in changes.stream {
+            delivered = true
+            break
+        }
+        try Task.checkCancellation()
+        #expect(delivered)
         #expect(counter.value == 1)
-        observation.invalidate()
-        window.isHidden = true
     }
 
     @Test func registeredContainerLimitsHitTestingToContent() {

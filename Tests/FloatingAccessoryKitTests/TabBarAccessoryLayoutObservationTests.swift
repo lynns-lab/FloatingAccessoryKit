@@ -259,11 +259,11 @@ struct TabBarAccessoryLayoutObservationTests {
         #expect(selectedViewController.additionalSafeAreaInsets.bottom == 30)
     }
 
-    @Test func hostOwnedControllerDoesNotCreateARetainCycle() async {
+    @Test func hostOwnedControllerDoesNotCreateARetainCycle() {
         weak var weakTabBarController: UITabBarController?
         weak var weakController: TabBarAccessoryController?
 
-        do {
+        autoreleasepool {
             let tabBarController = makeTestTabBarController()
             let controller = tabBarController.floatingAccessoryController
             controller.setContentView(UIView())
@@ -271,7 +271,6 @@ struct TabBarAccessoryLayoutObservationTests {
             weakController = controller
         }
 
-        await Task.yield()
 
         #expect(weakTabBarController == nil)
         #expect(weakController == nil)

@@ -745,10 +745,10 @@ struct TabBarAccessoryControllerTests {
         #expect(overlayHostViews(in: tabBarController).isEmpty)
     }
 
-    @Test func hostOwnedControllerIsReleasedWithItsHost() async {
+    @Test func hostOwnedControllerIsReleasedWithItsHost() {
         weak var weakController: TabBarAccessoryController?
 
-        do {
+        autoreleasepool {
             let tabBarController = makeTestTabBarController()
             let controller = tabBarController.floatingAccessoryController
             let contentView = FixedSizeView(size: CGSize(width: 44, height: 44))
@@ -759,7 +759,6 @@ struct TabBarAccessoryControllerTests {
             weakController = controller
         }
 
-        await Task.yield()
 
         #expect(weakController == nil)
     }
