@@ -1,0 +1,61 @@
+name: Test a supported iOS runtime
+description: Run prebuilt package tests and independent consumer builds on one owned Simulator.
+inputs:
+  ios-major:
+    required: true
+    description: Installed iOS major to test
+  device:
+    required: true
+    description: CoreSimulator iPhone device type
+  test-build:
+    required: true
+    description: Outcome of the shared package test build
+runs:
+  using: composite
+  steps:
+    - name: Start the test Simulator
+      id: prepare
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        IOS_MAJOR: ${{ inputs.ios-major }}
+        DEVICE_TYPE: ${{ inputs.device }}
+      run: python3 .github/scripts/simulator.py prepare --state "$RUNNER_TEMP/ci-simulator-${IOS_MAJOR}.json"
+    - name: Wait for the test Simulator
+      id: boot
+      if: ${{ !cancelled() && steps.prepare.outcome == 'success' && inputs.test-build == 'success' }}
+      shell: bash
+      run: python3 .github/scripts/simulator.py wait --state "$RUNNER_TEMP/ci-simulator-${{ inputs.ios-major }}.json"
+    - name: Run prepared tests
+      if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/Results"
+        products="${RUNNER_TEMP}/CI-DerivedData/Build/Products"
+        manifests=("${products}"/*.xctestrun)
+        test "${#manifests[@]}" -eq 1
+        xcodebuild test-without-building \
+          -xctestrun "${manifests[0]}" \
+          -destination "${DESTINATION}" \
+          -enableCodeCoverage NO \
+          -maximum-concurrent-test-simulator-destinations 1 \
+          -parallel-testing-enabled NO \
+          -resultBundlePath "$RUNNER_TEMP/Results/iOS-${{ inputs.ios-major }}.xcresult"
+    - name: Build public API client fixture
+      if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+      shell: bash
+      working-directory: Tests/Fixtures/PublicAPIClient
+      run: |
+        xcodebuild build \
+          -scheme FloatingAccessoryKitPublicAPIClient \
+          -destination "${DESTINATION}" \
+          CODE_SIGNING_ALLOWED=NO ARCHS=arm64
+    - name: Build sample app
+      if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+      shell: bash
+      run: |
+        xcodebuild build \
+          -project Tools/Sample/Sample.xcodeproj \
+          -scheme Sample \
+          -destination "${DESTINATION}" \
+          CODE_SIGNING_ALLOWED=NO ARCHS=arm64
