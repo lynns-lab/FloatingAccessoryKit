@@ -22,80 +22,71 @@ concurrency:
 
 jobs:
   package-tests:
-    name: Package Tests (latest iOS ${{ matrix.ios_major }}.x)
+    name: Package Tests (all supported iOS runtimes)
     if: github.repository_id == '1231837265' && github.repository_owner_id == '350999201'
     runs-on: xcode-runnerkit-public
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - ios_major: '18'
-            device: iPhone-16
-          - ios_major: '26'
-            device: iPhone-17
-          - ios_major: '27'
-            device: iPhone-17
+    timeout-minutes: 120
     steps:
       - name: Verify Xcode 27.3 in the public VM
         run: xcodebuild -version | grep -Fx 'Xcode 27.3'
-
       - name: Checkout
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Test Simulator helper
-        run: python3 -m unittest discover -s .github/scripts -p 'test_simulator.py'
-
-      - name: Start the test Simulator
-        env:
-          IOS_MAJOR: ${{ matrix.ios_major }}
-          DEVICE_TYPE: ${{ matrix.device }}
-        run: python3 .github/scripts/simulator.py prepare
-
-      - name: Build package tests
+      - name: Build package tests once
+        id: build
+        timeout-minutes: 20
         run: |
           xcodebuild build-for-testing \
             -scheme FloatingAccessoryKitTests \
-            -destination "${DESTINATION}" \
+            -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "${RUNNER_TEMP}/CI-DerivedData" \
             -enableCodeCoverage NO \
             -parallel-testing-enabled NO \
             -maximum-concurrent-test-simulator-destinations 1 \
             ARCHS=arm64
-
-      - name: Wait for the test Simulator
-        run: python3 .github/scripts/simulator.py wait
-
-      - name: Run prepared tests
-        run: |
-          products="${RUNNER_TEMP}/CI-DerivedData/Build/Products"
-          manifests=("${products}"/*.xctestrun)
-          test "${#manifests[@]}" -eq 1
-          xcodebuild test-without-building \
-            -xctestrun "${manifests[0]}" \
-            -destination "${DESTINATION}" \
-            -enableCodeCoverage NO \
-            -maximum-concurrent-test-simulator-destinations 1 \
-            -parallel-testing-enabled NO
-
-      - name: Build public API client fixture
-        working-directory: Tests/Fixtures/PublicAPIClient
-        run: |
-          xcodebuild build \
-            -scheme FloatingAccessoryKitPublicAPIClient \
-            -destination "${DESTINATION}" \
-            CODE_SIGNING_ALLOWED=NO ARCHS=arm64
-
-      - name: Build sample app
-        run: |
-          xcodebuild build \
-            -project Tools/Sample/Sample.xcodeproj \
-            -scheme Sample \
-            -destination "${DESTINATION}" \
-            CODE_SIGNING_ALLOWED=NO ARCHS=arm64
-
-      - name: Clean up the test Simulator
-        if: always()
-        run: python3 .github/scripts/simulator.py cleanup
+      - name: Validate latest iOS 18
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        timeout-minutes: 30
+        uses: ./.github/actions/test-runtime
+        with:
+          ios-major: '18'
+          device: iPhone-16
+          test-build: ${{ steps.build.outcome }}
+      - name: Clean up iOS 18 Simulator
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
+        run: python3 .github/scripts/simulator.py cleanup --state "$RUNNER_TEMP/ci-simulator-18.json"
+      - name: Validate latest iOS 26
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        timeout-minutes: 30
+        uses: ./.github/actions/test-runtime
+        with:
+          ios-major: '26'
+          device: iPhone-17
+          test-build: ${{ steps.build.outcome }}
+      - name: Clean up iOS 26 Simulator
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
+        run: python3 .github/scripts/simulator.py cleanup --state "$RUNNER_TEMP/ci-simulator-26.json"
+      - name: Validate latest iOS 27
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        timeout-minutes: 30
+        uses: ./.github/actions/test-runtime
+        with:
+          ios-major: '27'
+          device: iPhone-17
+          test-build: ${{ steps.build.outcome }}
+      - name: Clean up iOS 27 Simulator
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
+        run: python3 .github/scripts/simulator.py cleanup --state "$RUNNER_TEMP/ci-simulator-27.json"
+      - name: Test Simulator helper
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: python3 -m unittest discover -s .github/scripts -p 'test_simulator.py'
+      - name: Keep failed test results
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: failed-ios-tests
+          path: ${{ runner.temp }}/Results
+          retention-days: 7
+          if-no-files-found: ignore

@@ -54,8 +54,10 @@ def cleanup(state_path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=("prepare", "wait", "cleanup"))
-    operation = parser.parse_args().operation
-    state_path = Path(os.environ["RUNNER_TEMP"]) / "ci-simulator.json"
+    parser.add_argument("--state", type=Path)
+    arguments = parser.parse_args()
+    operation = arguments.operation
+    state_path = arguments.state or Path(os.environ["RUNNER_TEMP"]) / "ci-simulator.json"
     if operation == "prepare":
         prepare(state_path, os.environ["DEVICE_TYPE"], os.environ["IOS_MAJOR"], Path(os.environ["GITHUB_ENV"]))
     elif operation == "wait":
