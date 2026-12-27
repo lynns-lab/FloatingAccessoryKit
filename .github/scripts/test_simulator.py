@@ -29,6 +29,21 @@ class SimulatorTests(unittest.TestCase):
             runtime("18.12", device="iPhone-Duo"), runtime("27.3"),
         ]})
 
+    def test_simulator_creation_uses_runner_templates_only_when_offered(self):
+        for templates in (None, "", "/prepared/templates.json"):
+            with self.subTest(templates=templates), patch.dict(os.environ):
+                if templates is None:
+                    os.environ.pop("XCODE_RUNNER_SIMULATOR_TEMPLATES", None)
+                else:
+                    os.environ["XCODE_RUNNER_SIMULATOR_TEMPLATES"] = templates
+                with patch.object(simulator.subprocess, "check_output", return_value="owned\n") as run:
+                    self.assertEqual(simulator.simctl("create", "CI", "exact-phone", "exact-runtime", capture=True),
+                                     "owned\n")
+                prefix = (["/Applications/XcodeHomeRunner.app/Contents/Helpers/xcode-runner", "pool", "create-simulator"]
+                          if templates else ["xcrun", "simctl", "create"])
+                run.assert_called_once_with(prefix + ["CI", "exact-phone", "exact-runtime"],
+                                            text=True, timeout=60)
+
     def test_preparation_starts_boot_without_waiting_and_uses_a_new_owned_device(self):
         with patch.object(simulator, "simctl", side_effect=[self.inventory, "owned\n", ""]) as command:
             simulator.prepare(self.state, "iPhone-16", "18", self.environment)
